@@ -1,0 +1,10 @@
+<!-- Filled outline matching the new-thread action. Expo UI's vector parser has no stroke support. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#000000"
+        android:pathData="M14,3.15H6A2.85,2.85 0,0 0,3.15 6V16a.85,.85 0,0 0,1.7 0V6A1.15,1.15 0,0 1,6 4.85h8a.85,.85 0,0 0,0 -1.7Z
+            M10.5,7.15h7A3.35,3.35 0,0 1,20.85 10.5v7A3.35,3.35 0,0 1,17.5 20.85h-7A3.35,3.35 0,0 1,7.15 17.5v-7A3.35,3.35 0,0 1,10.5 7.15Z
+            M10.5,8.85A1.65,1.65 0,0 0,8.85 10.5v7a1.65,1.65 0,0 0,1.65 1.65h7a1.65,1.65 0,0 0,1.65 -1.65v-7A1.65,1.65 0,0 0,17.5 8.85Z
+            M13.15,11.5a.85,.85 0,0 1,1.7 0v1.65h1.65a.85,.85 0,0 1,0 1.7h-1.65v1.65a.85,.85 0,0 1,-1.7 0v-1.65H11.5a.85,.85 0,0 1,0 -1.7h1.65Z" />
+</vector>

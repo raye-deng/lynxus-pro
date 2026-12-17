@@ -1,0 +1,95 @@
+body {
+  background: #e9e8ec;
+  color: #292633;
+}
+.review-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 24px;
+  background: white;
+  flex-wrap: wrap;
+}
+.review-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.review-toolbar select,
+.review-toolbar button {
+  padding: 8px 12px;
+  border: 1px solid #ccc6d4;
+  border-radius: 5px;
+  background: white;
+  color: #292633;
+}
+.review-note {
+  margin: 14px 24px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #625e69;
+}
+.canvas-scroll {
+  overflow-x: auto;
+  padding: 8px 24px;
+}
+.device {
+  height: 800px;
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  overflow: hidden;
+  box-shadow: 0 8px 30px #2926331a;
+}
+.status-bar {
+  height: 32px;
+  flex-shrink: 0;
+  padding: 7px 20px;
+  font-size: 12px;
+  display: flex;
+  justify-content: space-between;
+}
+.pane-grip {
+  width: 12px;
+  margin: 0 -6px;
+  position: relative;
+  z-index: 10;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pane-grip::before {
+  content: "";
+  position: absolute;
+  height: 100%;
+  width: 1px;
+  background: #a7a0b04d;
+}
+.pane-grip span {
+  position: relative;
+  width: 4px;
+  height: 40px;
+  border-radius: 2px;
+  background: #8e849e;
+}
+.pane-grip:hover span,
+.pane-grip:focus span {
+  background: #6443c6;
+}
+.home-indicator {
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.home-indicator span {
+  width: 110px;
+  height: 4px;
+  background: #8e8793;
+  border-radius: 2px;
+}

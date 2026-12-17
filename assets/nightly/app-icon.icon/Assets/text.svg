@@ -1,0 +1,16 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="day-a" x1="23" y1="23" x2="78" y2="91" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFBD70"/>
+      <stop offset="0.55" stop-color="#FF7A79"/>
+      <stop offset="1" stop-color="#ED5D91"/>
+    </linearGradient>
+    <linearGradient id="day-b" x1="51" y1="54" x2="102" y2="98" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F6B7E8"/>
+      <stop offset="0.5" stop-color="#B57AF1"/>
+      <stop offset="1" stop-color="#5378F6"/>
+    </linearGradient>
+  </defs>
+  <path d="M26 43 Q23 45 23 51 V86 Q23 94 30 91 L78 72 Q82 70 82 65 V26 Q82 20 76 23 Z" fill="url(#day-a)"/>
+  <path d="M51 54 Q46 56 46 62 V98 Q46 106 53 103 L102 83 Q105 81 105 76 V40 Q105 33 98 36 Z" fill="url(#day-b)"/>
+</svg>

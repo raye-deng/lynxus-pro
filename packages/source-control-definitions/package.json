@@ -1,0 +1,25 @@
+{
+  "name": "@lynxus-pro/source-control-definitions",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./registry": {
+      "types": "./src/registry.ts",
+      "import": "./src/registry.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@lynxus-pro/source-control-azure-devops": "workspace:*",
+    "@lynxus-pro/source-control-bitbucket": "workspace:*",
+    "@lynxus-pro/source-control-core": "workspace:*",
+    "@lynxus-pro/source-control-cursor-origin": "workspace:*",
+    "@lynxus-pro/source-control-forgejo": "workspace:*",
+    "@lynxus-pro/source-control-gitcafe": "workspace:*",
+    "@lynxus-pro/source-control-github": "workspace:*",
+    "@lynxus-pro/source-control-gitlab": "workspace:*",
+    "@lynxus-pro/source-control-tanstack-source": "workspace:*"
+  }
+}

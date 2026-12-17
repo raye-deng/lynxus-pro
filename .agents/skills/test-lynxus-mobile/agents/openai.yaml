@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Lynxus Mobile"
+  short_description: "Test iOS and Android in Lynxus Pro's Device panel"
+  default_prompt: "Use $test-lynxus-mobile to verify the affected native mobile flow through Lynxus Pro's Device panel and AgentDevice."

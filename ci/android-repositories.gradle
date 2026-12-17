@@ -1,0 +1,21 @@
+def cnGoogle='https://maven.aliyun.com/repository/google'
+def cnPublic='https://maven.aliyun.com/repository/public'
+def cnPlugin='https://maven.aliyun.com/repository/gradle-plugin'
+def rewrite={ repos -> repos.all { r -> if (r instanceof MavenArtifactRepository){ def u=r.url.toString()
+  if(u.startsWith('https://dl.google.com/dl/android/maven2')||u.startsWith('https://maven.google.com')) r.url=uri(cnGoogle)
+  else if(u.startsWith('https://repo.maven.apache.org/maven2')||u.startsWith('https://repo1.maven.org/maven2')) r.url=uri(cnPublic)
+  else if(u.startsWith('https://plugins.gradle.org/m2')) r.url=uri(cnPlugin) } } }
+// Settings plugins in included builds resolve before settingsEvaluated.
+gradle.beforeSettings { s ->
+  rewrite(s.pluginManagement.repositories)
+  s.pluginManagement.repositories { maven{url cnPlugin}; maven{url cnGoogle}; maven{url cnPublic} }
+}
+settingsEvaluated { s ->
+  try { rewrite(s.dependencyResolutionManagement.repositories)
+        s.dependencyResolutionManagement.repositories { maven{url cnGoogle}; maven{url cnPublic} } } catch(e){}
+}
+// Flutter 插件会在项目求值时声明 google()；需在求值前注册监听。
+gradle.beforeProject { p ->
+  rewrite(p.repositories)
+  rewrite(p.buildscript.repositories)
+}

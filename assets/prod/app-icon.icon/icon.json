@@ -1,0 +1,18 @@
+{
+  "fill": { "solid": "srgb:0.97647,0.96078,0.94902,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "lynxus.png",
+          "name": "Lynxus",
+          "position": { "scale": 1, "translation-in-points": [0, 0] }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "circles": ["watchOS"],
+    "squares": "shared"
+  }
+}

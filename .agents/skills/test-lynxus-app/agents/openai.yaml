@@ -1,0 +1,4 @@
+interface:
+  display_name: "Lynxus App Testing"
+  short_description: "Test web and desktop in Lynxus Pro's Browser panel"
+  default_prompt: "Use $test-lynxus-app to verify the affected web or desktop flow through Lynxus Pro's Browser panel."

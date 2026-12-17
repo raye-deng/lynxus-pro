@@ -1,0 +1,42 @@
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+
+import clerkTheme from "../clerk-theme.json";
+import { customThemeNames, renderUniwindThemesCSS } from "./generate-uniwind-themes.mts";
+
+describe("generate mobile Uniwind themes", () => {
+  it("gives every theme the same variables and a fixed Clerk palette for its appearance", () => {
+    const css =
+      NodeFS.readFileSync(NodePath.resolve(import.meta.dirname, "../global.css"), "utf8") +
+      renderUniwindThemesCSS();
+    const themes = new Map<string, Map<string, string>>(
+      ["light", "dark", ...customThemeNames].map((name) => [name, new Map()]),
+    );
+    for (const [, name, body] of css.matchAll(/@variant ([\w-]+) \{([^}]+)\}/gu)) {
+      const variables = themes.get(name!);
+      for (const [, variable, value] of body!.matchAll(/(--[\w-]+):\s*([^;]+);/gu)) {
+        variables?.set(variable!, value!.trim().toLowerCase());
+      }
+    }
+
+    const lightVariables = themes.get("light")!;
+    for (const [name, variables] of themes) {
+      expect([...variables.keys()].sort(), name).toEqual([...lightVariables.keys()].sort());
+      const isDark = name === "dark" || name.endsWith("-dark");
+      const clerkColors = isDark ? clerkTheme.darkColors : clerkTheme.colors;
+      expect(
+        Object.fromEntries(
+          [...variables].filter(([variable]) => variable.startsWith("--color-clerk-")),
+        ),
+        name,
+      ).toEqual({
+        "--color-clerk-page": clerkColors.background,
+        "--color-clerk-foreground": clerkColors.foreground,
+        "--color-clerk-foreground-muted": clerkColors.mutedForeground,
+        "--color-clerk-border": clerkColors.border,
+        "--color-clerk-danger": clerkColors.danger,
+      });
+    }
+  });
+});

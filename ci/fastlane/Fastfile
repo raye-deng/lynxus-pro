@@ -1,0 +1,222 @@
+require "securerandom"
+require "base64"
+require "tempfile"
+require "fileutils"
+require "shellwords"
+require "xcodeproj"
+require "open3"
+require "cgi"
+require "fastlane_core/cert_checker"
+
+BUNDLE_ID = "cn.makesall.lynxus"
+TEAM_ID = "SASMKU853H"
+
+def store_api_key
+  app_store_connect_api_key(
+    key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"), issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+    key_content: ENV.fetch("APP_STORE_CONNECT_API_KEY_BASE64"), is_key_content_base64: true,
+    in_house: false
+  )
+end
+
+def with_store_api_key_file
+  Tempfile.create(["AuthKey_#{ENV.fetch('APP_STORE_CONNECT_KEY_ID')}", ".p8"], ENV.fetch("TMPDIR")) do |key|
+    key.binmode
+    key.write(Base64.strict_decode64(ENV.fetch("APP_STORE_CONNECT_API_KEY_BASE64")))
+    key.flush
+    yield key.path
+  end
+end
+
+# Copy only the public Apple intermediates pinned by the installed fastlane version.
+def import_cached_apple_intermediates(keychain)
+  pinned = WWDRCA_CERTIFICATES.map { |cert| cert.fetch(:sha256).downcase }
+  WWDRCA_CERTIFICATE_NAMES.each do |name|
+    chain, status = Open3.capture2("security", "find-certificate", "-a", "-p", "-c", name)
+    next unless status.success?
+    chain.scan(/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/m).each do |pem|
+      der = OpenSSL::X509::Certificate.new(pem).to_der
+      next unless pinned.delete(Digest::SHA256.hexdigest(der))
+      Tempfile.create(["apple-intermediate", ".cer"], ENV.fetch("TMPDIR")) do |file|
+        file.binmode
+        file.write(der)
+        file.flush
+        UI.user_error!("Could not import cached Apple intermediate") unless system("security", "add-certificates", "-k", keychain, file.path)
+      end
+    end
+  end
+end
+
+def allow_noninteractive_codesigning(keychain, password)
+  _, unlock_error, unlock_status = Open3.capture3(
+    "security", "unlock-keychain", "-p", password, keychain
+  )
+  UI.user_error!("Could not unlock signing keychain: #{unlock_error}") unless unlock_status.success?
+
+  _, partition_error, partition_status = Open3.capture3(
+    "security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:",
+    "-s", "-k", password, keychain
+  )
+  UI.user_error!("Could not grant non-interactive signing access: #{partition_error}") unless partition_status.success?
+end
+
+def with_store_signing(platform, identifiers)
+  api = store_api_key
+  keychain = "lynuxs2_#{ENV.fetch('CI_JOB_ID')}.keychain-db"
+  password = SecureRandom.hex(32)
+  create_keychain(name: keychain, password: password, default_keychain: false,
+                  unlock: true, timeout: 7200, lock_when_sleeps: false)
+  begin
+    import_cached_apple_intermediates(File.expand_path("~/Library/Keychains/#{keychain}"))
+    match(type: "appstore", platform: platform, team_id: TEAM_ID, readonly: platform != "ios",
+          git_url: ENV.fetch("MATCH_GIT_URL"), app_identifier: identifiers,
+          additional_cert_types: platform == "macos" ? ["mac_installer_distribution"] : [],
+          api_key: api, keychain_name: keychain, keychain_password: password)
+    ENV["CSC_KEYCHAIN"] = File.expand_path("~/Library/Keychains/#{keychain}")
+    allow_noninteractive_codesigning(ENV.fetch("CSC_KEYCHAIN"), password)
+    yield
+  ensure
+    delete_keychain(name: keychain)
+  end
+end
+
+def with_developer_id_signing
+  api = store_api_key
+  keychain = "lynxus2_developer_id_#{ENV.fetch('CI_JOB_ID')}.keychain-db"
+  password = SecureRandom.hex(32)
+  create_keychain(name: keychain, password: password, default_keychain: false,
+                  unlock: true, timeout: 7200, lock_when_sleeps: false)
+  begin
+    import_cached_apple_intermediates(File.expand_path("~/Library/Keychains/#{keychain}"))
+    match(type: "developer_id", platform: "macos", team_id: TEAM_ID, readonly: true,
+          git_url: ENV.fetch("MATCH_GIT_URL"), app_identifier: [BUNDLE_ID], api_key: api,
+          skip_provisioning_profiles: true,
+          keychain_name: keychain, keychain_password: password)
+    ENV["CSC_KEYCHAIN"] = File.expand_path("~/Library/Keychains/#{keychain}")
+    allow_noninteractive_codesigning(ENV.fetch("CSC_KEYCHAIN"), password)
+    yield api
+  ensure
+    delete_keychain(name: keychain)
+  end
+end
+
+def notarize_and_staple(path)
+  with_store_api_key_file do |key_path|
+    attempts = 0
+    begin
+      attempts += 1
+      sh("xcrun", "notarytool", "submit", path,
+         "--no-s3-acceleration",
+         "--key", key_path,
+         "--key-id", ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+         "--issuer", ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+         "--wait")
+    rescue StandardError => error
+      transient = error.message.match?(/abortedUpload|deadlineExceeded|timed? out|network connection was lost|temporarily unavailable/i)
+      raise unless transient && attempts < 3
+
+      UI.important("Apple notarization network failure; retrying (#{attempts}/3)")
+      sleep(5 * attempts)
+      retry
+    end
+  end
+  sh("xcrun", "stapler", "staple", path)
+  sh("xcrun", "stapler", "validate", path)
+end
+
+platform :mac do
+  lane :developer_id_dmg do
+    with_developer_id_signing do
+      Dir.chdir(File.join(ENV.fetch("LYNUXS_WORKSPACE"), "source")) do
+        sh("vp", "run", "dist:desktop:artifact", "--platform", "mac", "--target", "dmg",
+           "--arch", ENV.fetch("DESKTOP_ARCH"), "--verbose")
+      end
+      images = Dir[File.join(ENV.fetch("LYNXUS_PRO_DESKTOP_OUTPUT_DIR"), "*.dmg")]
+      UI.user_error!("Expected one Developer ID disk image") unless images.one?
+      notarize_and_staple(images.first)
+    end
+  end
+end
+
+platform :ios do
+  lane :archive_beta do
+    ios_dir = File.join(ENV.fetch("LYNUXS_WORKSPACE"), "source/apps/mobile/ios")
+    identifiers = [BUNDLE_ID, "#{BUNDLE_ID}.sharing", "#{BUNDLE_ID}.widgets"]
+    with_store_signing("ios", identifiers) do
+      with_store_api_key_file do |key_path|
+        Dir.chdir(ios_dir) do
+          projects = Dir["*.xcodeproj"]
+          UI.user_error!("Expected one Expo Xcode project") unless projects.one?
+          project_path = File.expand_path(projects.first)
+          project = Xcodeproj::Project.open(project_path)
+          targets = project.targets.select { |target| ["com.apple.product-type.application", "com.apple.product-type.app-extension"].include?(target.product_type) }
+          target_ids = targets.to_h do |target|
+            config = target.build_configurations.find { |c| c.name == "Release" }
+            config.build_settings["MARKETING_VERSION"] = ENV.fetch("APPLE_VERSION")
+            config.build_settings["CURRENT_PROJECT_VERSION"] = ENV.fetch("APP_BUILD")
+            [target.name, config.build_settings.fetch("PRODUCT_BUNDLE_IDENTIFIER")]
+          end
+          UI.user_error!("Unexpected Expo signing targets: #{target_ids}") unless target_ids.values.sort == identifiers.sort
+          project.save
+          profile_names = target_ids.values.to_h do |identifier|
+            [identifier, ENV.fetch("sigh_#{identifier}_appstore_profile-name")]
+          end
+          target_ids.each do |target, identifier|
+            update_code_signing_settings(use_automatic_signing: false, path: project_path,
+                                         team_id: TEAM_ID, targets: [target], build_configurations: ["Release"],
+                                         code_sign_identity: "Apple Distribution",
+                                         profile_name: profile_names.fetch(identifier))
+          end
+          provisioning_args = [
+            "-allowProvisioningUpdates",
+            "-authenticationKeyPath", key_path,
+            "-authenticationKeyID", ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+            "-authenticationKeyIssuerID", ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+            "OTHER_CODE_SIGN_FLAGS=--keychain #{ENV.fetch('CSC_KEYCHAIN')}"
+          ]
+          archive_path = File.join(ENV.fetch("LYNUXS_WORKSPACE"), "store/LynxusPro.xcarchive")
+          export_path = File.join(ENV.fetch("LYNUXS_WORKSPACE"), "store/export")
+          gym(workspace: File.expand_path("#{File.basename(project_path, '.xcodeproj')}.xcworkspace"),
+              scheme: target_ids.key(BUNDLE_ID), configuration: "Release",
+              destination: "generic/platform=iOS", skip_package_ipa: true,
+              buildlog_path: File.join(ENV.fetch("LYNUXS_WORKSPACE"), "logs", "gym"),
+              derived_data_path: File.join(ENV.fetch("LYNUXS_WORKSPACE"), "derived"),
+              archive_path: archive_path, xcargs: Shellwords.join(provisioning_args))
+          Tempfile.create(["ExportOptions", ".plist"], ENV.fetch("TMPDIR")) do |options|
+            profiles_xml = profile_names.sort.map do |identifier, profile_name|
+              "<key>#{CGI.escapeHTML(identifier)}</key><string>#{CGI.escapeHTML(profile_name)}</string>"
+            end.join("\n")
+            options.write(<<~PLIST)
+              <?xml version="1.0" encoding="UTF-8"?>
+              <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+              <plist version="1.0"><dict>
+                <key>method</key><string>app-store</string>
+                <key>signingStyle</key><string>manual</string>
+                <key>signingCertificate</key><string>Apple Distribution</string>
+                <key>teamID</key><string>#{TEAM_ID}</string>
+                <key>provisioningProfiles</key><dict>
+                  #{profiles_xml}
+                </dict>
+              </dict></plist>
+            PLIST
+            options.flush
+            sh("xcodebuild", "-exportArchive", "-archivePath", archive_path,
+               "-exportPath", export_path, "-exportOptionsPlist", options.path, *provisioning_args)
+          end
+          ipas = Dir[File.join(export_path, "*.ipa")]
+          UI.user_error!("Expected one exported iOS archive") unless ipas.one?
+          FileUtils.cp(ipas.first, ENV.fetch("TESTFLIGHT_ARCHIVE"))
+        end
+      end
+    end
+  end
+end
+
+
+lane :submit_beta do
+  UI.user_error!("TestFlight submission is iOS-only; publish macOS with the Developer ID DMG lane") unless ENV.fetch("APPLE_PLATFORM") == "ios"
+  archive = ENV.fetch("TESTFLIGHT_ARCHIVE")
+  upload_to_testflight(api_key: store_api_key, app_identifier: BUNDLE_ID,
+                       app_platform: "ios", ipa: archive,
+                       skip_waiting_for_build_processing: false, distribute_external: false)
+end

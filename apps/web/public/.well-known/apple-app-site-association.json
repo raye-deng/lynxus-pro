@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "SASMKU853H.cn.makesall.lynxus",
+          "SASMKU853H.cn.makesall.lynxus.pro.preview",
+          "SASMKU853H.cn.makesall.lynxus.pro.dev"
+        ],
+        "components": [{ "/": "/threads/*" }]
+      }
+    ]
+  }
+}
